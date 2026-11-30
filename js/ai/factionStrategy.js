@@ -27,7 +27,9 @@ import * as movementEngine from '../movementEngine.js';
 
 const STRONGHOLD_TYPE = 'stronghold';
 
-export function createFactionStrategy({ allyOf, forcesOf, occupants, strongholds, forcesToContest, shipTo, moveTo, enterTarget }) {
+import { paramsFor } from './factionParams.js';
+
+export function createFactionStrategy({ allyOf, forcesOf, occupants, strongholds, forcesToContest, shipTo, moveTo, enterTarget, params = f => paramsFor(f) }) {
   const leaderFaction = (state, leaderId) => {
     for (const [f, x] of Object.entries(state.factions)) if ([...x.leaders.available, ...x.leaders.killed].includes(leaderId)) return f;
     return null;
@@ -38,32 +40,30 @@ export function createFactionStrategy({ allyOf, forcesOf, occupants, strongholds
 
   // Weak: little left to fight with, or no money to ship it.
   function isWeak(state, me) {
-    const x = state.factions[me];
-    return onBoard(x) + x.forces.reserve < 8 || (x.spice < 3 && me !== 'fremen');
+    const x = state.factions[me], p = params(me);
+    return onBoard(x) + x.forces.reserve < p.weakForces || (x.spice < p.weakSpice && me !== 'fremen');
   }
-
-  // Extra forces to land above what the defenders need, by faction.
-  const margin = { atreides: 2, harkonnen: 2, emperor: 3, fremen: 2, guild: 3, gesserit: 2, ixians: 2, tleilaxu: 2, choam: 3, richese: 2 };
 
   // How attractive a stronghold is to this faction (higher is better).
   function targetBonus(state, me, t) {
     const here = occupants(state, t).filter(f => f !== me);
+    const p = params(me);
     let bonus = 0;
-    if (me === 'harkonnen') { const tf = traitorFactions(state, me); if (here.some(f => tf.has(f))) bonus += 6; }
-    if (me === 'tleilaxu') { const fd = faceDancerFactions(state); if (here.some(f => fd.has(f))) bonus += 3; }
-    if (me === 'fremen' && ['sietchTabr', 'habbanyaSietch', 'tueksSietch'].includes(t)) bonus += 5;
-    if (me === 'atreides' && ['arrakeen', 'carthag', 'sietchTabr'].includes(t)) bonus += 2;
+    if (me === 'harkonnen') { const tf = traitorFactions(state, me); if (here.some(f => tf.has(f))) bonus += p.traitorBonus; }
+    if (me === 'tleilaxu') { const fd = faceDancerFactions(state); if (here.some(f => fd.has(f))) bonus += p.faceDancerBonus; }
+    if (me === 'fremen' && ['sietchTabr', 'habbanyaSietch', 'tueksSietch'].includes(t)) bonus += p.sietchBonus;
+    if (me === 'atreides' && ['arrakeen', 'carthag', 'sietchTabr'].includes(t)) bonus += p.homeBonus;
     if (me === 'ixians' && state.board.hms?.placed) {
       const host = state.board.hms.territoryId;
-      if ((state.board.territories[host]?.adjacentDraft ?? []).includes(t) || host === t) bonus += 3;
+      if ((state.board.territories[host]?.adjacentDraft ?? []).includes(t) || host === t) bonus += p.hmsBonus;
     }
     if (me === 'gesserit') {
       // Stay out of the predicted faction's way.
       const pred = state.factions.gesserit?.specialFactionState?.prediction?.factionId;
-      if (pred && here.includes(pred)) bonus -= 8;
+      if (pred && here.includes(pred)) bonus -= p.predictedPenalty;
     }
     // Spice there is worth having.
-    bonus += state.board.spiceBlowMarkers.filter(m => m.territoryId === t).reduce((a, m) => a + m.amount, 0) * 0.15;
+    bonus += state.board.spiceBlowMarkers.filter(m => m.territoryId === t).reduce((a, m) => a + m.amount, 0) * p.spiceBonus;
     return bonus;
   }
 
@@ -76,21 +76,22 @@ export function createFactionStrategy({ allyOf, forcesOf, occupants, strongholds
     // committing earlier cost them wins); before that their usual play builds the Polar Sink army.
     if (me === 'gesserit') {
       const pred = state.factions.gesserit.specialFactionState?.prediction;
-      if (!pred || state.meta.turn < pred.turn - 1) return null;
+      if (!pred || state.meta.turn < pred.turn - params(me).planLeadTurns) return null;
     }
     const options = strongholds(state)
       .filter(t => forcesOf(state, me, t) === 0 && !(ally && forcesOf(state, ally, t) > 0))
       .map(t => ({ t, need: forcesToContest(state, t, me) - 3 }))
-      .map(o => ({ ...o, score: targetBonus(state, me, o.t) - o.need * 0.8 }))
+      .map(o => ({ ...o, score: targetBonus(state, me, o.t) - o.need * params(me).needWeight }))
       .sort((a, b) => b.score - a.score);
     // Only soft targets for factions whose ordinary play is already strong (the
     // Fremen and Ixians lost wins when their plan overrode it against held strongholds).
     // Head-to-head results: the Fremen lost wins in every run with their plan; the Atreides
     // one was no better than their ordinary play. Both keep their ordinary play.
     if (me === 'fremen' || me === 'atreides') return null;
-    const maxNeed = { ixians: 1 }[me] ?? Infinity;
+    const p = params(me);
+    const maxNeed = p.maxNeed ?? Infinity;
     for (const { t, need } of options.slice(0, 4).filter(o => o.need <= maxNeed)) {
-      const want = Math.max(need + (margin[me] ?? 2), me === 'emperor' ? 5 : 4);
+      const want = Math.max(need + p.margin, p.minLanding);
       const action = enterTarget(state, me, t, want);
       const amount = action?.amount ?? action?.movement?.amount ?? 0;
       if (action && amount >= Math.max(need + 1, 3)) return { action, reason: `${me} strategy: take ${t} in strength` };

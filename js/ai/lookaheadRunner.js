@@ -5,7 +5,7 @@
 // available, or the worker fails or runs far past its budget, the promise rejects
 // and the AI works the answer out on the page instead.
 
-export function createLookaheadRunner({ leadersData, cardLookup, options = {}, timeoutMs = 4000 }) {
+export function createLookaheadRunner({ leadersData, cardLookup, options = {}, factionParams = null, timeoutMs = 4000 }) {
   if (typeof Worker === 'undefined') return null;
   let worker = null, nextId = 1;
   const waiting = new Map();
@@ -19,7 +19,7 @@ export function createLookaheadRunner({ leadersData, cardLookup, options = {}, t
       if (e.data.error) w.reject(new Error(e.data.error)); else w.resolve(e.data.info);
     };
     worker.onerror = () => { for (const w of waiting.values()) { clearTimeout(w.timer); w.reject(new Error('lookahead worker failed')); } waiting.clear(); worker = null; };
-    worker.postMessage({ type: 'init', leadersData, cardLookup, options });
+    worker.postMessage({ type: 'init', leadersData, cardLookup, options, factionParams });
   }
 
   return (state, me, decisions) => new Promise((resolve, reject) => {

@@ -32,15 +32,14 @@ import { privatelyKnownCards } from '../negotiation.js';
 import { fighters } from '../advisors.js';
 import { collectAllSpiceBlows, collectIncreasedSpiceFlow } from '../spiceCollectionEngine.js';
 import { spiceEstimate } from './spiceLedger.js';
+import { FACTION_PARAMS, paramsFor } from './factionParams.js';
 
 export const LOOKAHEAD_DEFAULTS = {
   samples: 6,            // guesses of hidden information per candidate
   budgetMs: 1200,        // anytime cap (the 0.3 to 1.5 s "AI is thinking" window)
-  margin: 1.5,           // a different plan must beat the ladder's choice by this much
-  weights: {
-    win: 60, stronghold: 7, rivalStronghold: 1.5, rivalTanks: 0.15, rivalOneAway: 6, rivalWealth: 0.2,
-    onBoard: 0.3, reserve: 0.1, tanks: 0.25, spice: 0.12, storm: 0.9
-  }
+  // What a position is worth, and the margin a different plan must win by: per
+  // faction, from js/ai/factionParams.js.
+  weights: FACTION_PARAMS.default.lookahead
 };
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -53,8 +52,9 @@ function hashSeed(...parts) {
   return h >>> 0;
 }
 
-export function createLookahead({ cardLookup, leadersData, makeRolloutAI, options = {} }) {
-  const cfg = { ...LOOKAHEAD_DEFAULTS, ...options, weights: { ...LOOKAHEAD_DEFAULTS.weights, ...(options.weights ?? {}) } };
+export function createLookahead({ cardLookup, leadersData, makeRolloutAI, options = {}, factionParams = null }) {
+  const cfg = { ...LOOKAHEAD_DEFAULTS, ...options };
+  const weightsFor = me => ({ ...paramsFor(me, factionParams).lookahead, ...(options.weights ?? {}) });
   // One private random stream, re-seeded per decision, shared with the rollout AI.
   let source = seededRandom(1);
   const rng = () => source();
@@ -194,7 +194,7 @@ export function createLookahead({ cardLookup, leadersData, makeRolloutAI, option
   }
 
   function score(c, me, risk) {
-    const w = cfg.weights;
+    const w = weightsFor(me);
     const out = victoryEngine.resolveMentatPause(c, { territories: c.board.territories });
     const ally = allyOf(c, me);
     let s = 0;
@@ -247,7 +247,8 @@ export function createLookahead({ cardLookup, leadersData, makeRolloutAI, option
     }
     const avg = tally.map(t => (t.n ? t.total / t.n : -Infinity));
     let best = 0;
-    for (let i = 1; i < candidates.length; i++) if (avg[i] > avg[best] + (best === 0 ? cfg.margin : 0)) best = i;
+    const margin = weightsFor(me).margin;
+    for (let i = 1; i < candidates.length; i++) if (avg[i] > avg[best] + (best === 0 ? margin : 0)) best = i;
     return { index: best, scores: avg, tally, ms: now() - start, cut };
   }
 

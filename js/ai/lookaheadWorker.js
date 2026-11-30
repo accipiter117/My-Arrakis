@@ -15,10 +15,10 @@ let look = null;
 self.onmessage = e => {
   const msg = e.data;
   if (msg.type === 'init') {
-    const { leadersData, cardLookup, options } = msg;
+    const { leadersData, cardLookup, options, factionParams } = msg;
     look = createLookahead({
-      cardLookup, leadersData, options: options ?? {},
-      makeRolloutAI: rng => createStrategicAI({ leadersData, cardLookup, rng, battleBrain: false })
+      cardLookup, leadersData, options: options ?? {}, factionParams,
+      makeRolloutAI: rng => createStrategicAI({ leadersData, cardLookup, rng, battleBrain: false, factionParams })
     });
     return;
   }

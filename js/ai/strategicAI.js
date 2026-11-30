@@ -20,6 +20,7 @@ import { createBattleBrain } from './battleBrain.js';
 import { createBiddingBrain, createBiddingBrainV2 } from './biddingBrain.js';
 import { spiceOf } from './spiceLedger.js';
 import { createLookahead } from './lookahead.js';
+import { paramsFor } from './factionParams.js';
 
 const BLOCKS_FREMEN_AT_TUEKS = ['harkonnen', 'atreides', 'emperor', 'richese'];
 
@@ -305,10 +306,12 @@ export function createStrategicAI(options) {
   // One-turn lookahead (AI Phase 2, Part 3): off unless options.lookahead. Rival
   // moves inside it are played by the Normal AI on a private random stream.
   const look = options.lookahead ? createLookahead({
-    cardLookup: options.cardLookup, leadersData: options.leadersData, options: options.lookaheadOptions ?? {},
+    cardLookup: options.cardLookup, leadersData: options.leadersData, options: options.lookaheadOptions ?? {}, factionParams: options.factionParams,
     makeRolloutAI: rng => createStrategicAI({ ...options, rng, lookahead: false, battleBrain: false, biddingBrain: false, lookaheadRunner: null })
   }) : null;
-  const factionStrategy = createFactionStrategy({ allyOf, forcesOf, occupants, strongholds, forcesToContest, shipTo, moveTo, enterTarget });
+  // The AI's numbers (js/ai/factionParams.js); options.factionParams overrides them (tuning, Expert).
+  const params = f => paramsFor(f, options.factionParams);
+  const factionStrategy = createFactionStrategy({ allyOf, forcesOf, occupants, strongholds, forcesToContest, shipTo, moveTo, enterTarget, params });
 
   return {
     ...base,
