@@ -825,6 +825,9 @@ async function runShipmentMovementPhase(state, decisionProvider) {
         const r = noField.revealNoField(state);
         await observe(decisionProvider, { type: 'noFieldReveal', cause: 'newToken', ...r }, state);
       }
+      // The revealed token may have put Richese forces right where the ally is landing:
+      // allies may not share a territory, so the landing is called off.
+      if (movementEngine.canShip(state, factionId, territoryId, 1).ok) {
       movementEngine.executeShipment(state, factionId, territoryId, 1, 0);   // pays for one force (Guild or Bank)
       const fx = state.factions[factionId].forces;
       const more = Math.max(0, Math.min(allyNf - 1, fx.reserve));
@@ -832,6 +835,7 @@ async function runShipmentMovementPhase(state, decisionProvider) {
       richese.useNoFieldForAlly(state, allyNf);
       results.push({ factionId, type: 'shipment', territoryId, amount: more + 1, viaNoField: allyNf });
       await observe(decisionProvider, { type: 'shipment', factionId, territoryId, amount: more + 1, viaNoField: allyNf }, state);
+      }
       decision.shipment = null;
     }
     // Richese No-Field: pay for one force and place a face-down token instead.

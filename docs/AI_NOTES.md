@@ -7,6 +7,48 @@ full Strategic AI. One seat at each level against a table of Normal AIs,
 25 seeds per seat: Easy 18, Normal 43, Hard 59 wins. Hard >= Normal >= Easy
 from every seat (brief section 6 requirement).
 
+## Bidding brain v2 (AI Phase 2, Part 2): NOT adopted
+
+createBiddingBrainV2 in js/ai/biddingBrain.js (opt-in: biddingBrain: 'v2').
+Per-faction card valuation (Harkonnen value volume and the bonus card;
+Atreides and Ixians value the card they can see; the Emperor pushes a rich
+rival's price; Fremen and Guild bid sparingly; Bene Gesserit and CHOAM value
+worthless cards), the public spice books to spot bargains, and denial scaled
+by how close the high bidder is to winning.
+
+Head to head, Hard with v2 against Hard with no bidding brain, 145 random
+six-faction tables (870 seats, 79 to 106 per faction; run with
+H2H_MODE=bidding2 node tests/headToHead.mjs). Wins, without v2 then with:
+
+| Faction | Seats | Without | With v2 |
+|---|---|---|---|
+| Atreides | 103 | 17 | 23.5 |
+| Emperor | 83 | 10.5 | 16.5 |
+| Harkonnen | 106 | 17 | 19.5 |
+| Bene Gesserit | 87 | 0 | 2 |
+| Tleilaxu | 83 | 9.5 | 9.5 |
+| Ixians | 79 | 20 | 19 |
+| Richese | 79 | 5 | 4 |
+| CHOAM | 82 | 14 | 12.5 |
+| Guild | 79 | 18.5 | 12 |
+| Fremen | 89 | 24.5 | 15 |
+| **Total** | 870 | **136** | **133.5** |
+
+(Half wins are shared alliance victories.) It fails both tests: it loses
+narrowly overall and clearly from two seats, Fremen and Guild. Those are
+exactly the two profiles told to bid sparingly, so the "cards matter less to
+them" assumption looks wrong: the plain bidder, which buys a few cheap cards
+for everyone, serves them better. The gains for Atreides (seeing the card),
+Emperor (price pushing) and Harkonnen (volume) look real but could partly be
+noise at 80 to 100 seats. Next attempt: drop the sparing profiles (Fremen and
+Guild bid like the default) and re-test; consider per-faction adoption only
+with a fresh confirming run, never on these numbers alone.
+
+The run also found an engine crash (fixed): when Richese's face-down No-Field
+token was revealed in the territory its ally was landing in with another
+token, the ally's landing became illegal mid-shipment. The landing is now
+called off instead.
+
 ## Bidding brain (js/ai/biddingBrain.js), step 4: NOT adopted yet
 
 Values cards by what they add to the hand (a first weapon far more than a

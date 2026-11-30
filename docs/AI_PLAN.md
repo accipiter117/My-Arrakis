@@ -256,6 +256,9 @@ Phase 2 (docs/AI_PHASE2_HANDOVER.md: finishing steps 1, 4, 5 and 6):
   scoring favours a rich partner. tests/aiHonesty.sim.js plays full games watching
   every spice total and fails on any AI peek (an ally's pledge and CHOAM's battle
   support are offers, so their cap is shared and allowed).
+- Part 2 (bidding brain v2): built, NOT adopted. 870 seats head to head: 133.5
+  wins with v2 against 136 without; clear losses from the Fremen and Guild seats.
+  Kept opt-in (biddingBrain: 'v2'); write-up in docs/AI_NOTES.md.
 
 ## 7. Build order
 
