@@ -17,6 +17,7 @@ import { createBasicAI } from '../js/ai/basicAI.js';
 import { createStrategicAI } from '../js/ai/strategicAI.js';
 import { createAI, DIFFICULTIES } from '../js/ai/difficulty.js';
 import { createMixedProvider } from '../js/ai/mixedProvider.js';
+import { createLookaheadRunner } from '../js/ai/lookaheadRunner.js';
 import { createRecorder, summarise } from './recorder.js';
 import { createBattleScene } from './battleScene.js';
 let battleScene = null;
@@ -419,10 +420,22 @@ function learnedNotes() {
   return `<p class="hand-meta"><strong>Learned in deals:</strong><br>${list.map(k => `Turn ${k.turn}: ${negotiation.describeKnowledge(k, dealNames, { card: cardNameOf, leader: leaderNameOf, spiceCard: spiceCardName })}`).join('<br>')}</p>`;
 }
 
+let lookaheadRunner = null;
+
+// The lookahead explains each shipment in one plain line (public reasons only): add it to the log.
+function withAiLines(ai) {
+  const choose = ai.chooseShipmentAndMovement;
+  if (!choose) return ai;
+  const note = d => { if (d?.aiLine && gameState) addLog(gameState.meta.phase, gameState.meta.turn, d.aiLine); return d; };
+  return { ...ai, chooseShipmentAndMovement(state, f) { const r = choose.call(this, state, f); return r && typeof r.then === 'function' ? r.then(note) : note(r); } };
+}
+
 function buildDecisionMaker(data) {
   const level = { strategic: 'hard', basic: 'easy' }[aiChoice] ?? aiChoice; // older saves
+  // The one-turn lookahead (where the level uses it) thinks in a Web Worker.
+  lookaheadRunner ??= createLookaheadRunner({ leadersData: data.leaders, cardLookup });
   const ai = recorder.wrapAI(level === 'passive' ? turnEngine.passiveDecisionProvider
-    : createAI(level, { leadersData: data.leaders, cardLookup }), () => gameState);
+    : withAiLines(createAI(level, { leadersData: data.leaders, cardLookup, lookaheadRunner })), () => gameState);
   return humanFactionId
     ? createMixedProvider({
         humanFactionId, ai,

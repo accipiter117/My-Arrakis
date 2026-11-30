@@ -3,7 +3,8 @@
 // with only that faction using its strategy. Paired seeds cancel out luck.
 // Usage: node tests/headToHead.mjs <seeds> [first seed] [factions to test, comma list]
 // H2H_MODE=bidding2 compares Hard with bidding brain v2 against Hard without one
-// (AI Phase 2, Part 2) instead of the faction strategies.
+// (AI Phase 2, Part 2) instead of the faction strategies; H2H_MODE=lookahead compares
+// Hard with the one-turn lookahead against Hard without it (Part 3).
 import fs from 'fs';
 import { initializeGame } from '../js/setupEngine.js';
 import * as turnEngine from '../js/turnEngine.js';
@@ -29,8 +30,9 @@ function router(on, off, testFaction) {
 }
 async function play(ids, gameSeed, testFaction) {
   const st = initializeGame({ activeFactionIds: ids, playerCircleOrder: ids, rulesConfig, seed: gameSeed, spiceDeckData: spiceDeck, territoriesData: territories, treacheryDeckData: treacheryDeck, leadersData: leaders });
-  const on = createAI('hard', { leadersData: leaders, cardLookup: cards, ...(MODE === 'bidding2' ? { biddingBrain: 'v2' } : {}) });
-  const off = createAI('hard', { leadersData: leaders, cardLookup: cards, ...(MODE === 'bidding2' ? {} : { factionStrategy: false }) });
+  const extra = { bidding2: { biddingBrain: 'v2' }, lookahead: { lookahead: true } }[MODE] ?? {};
+  const on = createAI('hard', { leadersData: leaders, cardLookup: cards, ...extra });
+  const off = createAI('hard', { leadersData: leaders, cardLookup: cards, ...(MODE === 'strategy' ? { factionStrategy: false } : {}) });
   const dp = testFaction ? router(on, off, testFaction) : off;
   await turnEngine.runSetupDecisions(st, dp); phaseEngine.nextPhase(st);
   let guard = 0;

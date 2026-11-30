@@ -19,6 +19,7 @@ import { createDiplomacy } from './diplomacy.js';
 import { createBattleBrain } from './battleBrain.js';
 import { createBiddingBrain, createBiddingBrainV2 } from './biddingBrain.js';
 import { spiceOf } from './spiceLedger.js';
+import { createLookahead } from './lookahead.js';
 
 const BLOCKS_FREMEN_AT_TUEKS = ['harkonnen', 'atreides', 'emperor', 'richese'];
 
@@ -301,6 +302,12 @@ export function createStrategicAI(options) {
 
   // options.factionStrategy === false plays without the per-faction strategies (for head-to-head tests).
   const useFactionStrategy = options.factionStrategy !== false;
+  // One-turn lookahead (AI Phase 2, Part 3): off unless options.lookahead. Rival
+  // moves inside it are played by the Normal AI on a private random stream.
+  const look = options.lookahead ? createLookahead({
+    cardLookup: options.cardLookup, leadersData: options.leadersData, options: options.lookaheadOptions ?? {},
+    makeRolloutAI: rng => createStrategicAI({ ...options, rng, lookahead: false, battleBrain: false, biddingBrain: false, lookaheadRunner: null })
+  }) : null;
   const factionStrategy = createFactionStrategy({ allyOf, forcesOf, occupants, strongholds, forcesToContest, shipTo, moveTo, enterTarget });
 
   return {
@@ -328,7 +335,6 @@ export function createStrategicAI(options) {
 
     assessThreats,
 
-    chooseShipmentAndMovement(state, me) { return withNoField(state, me, this.strategicShipmentAndMovement(state, me)); },
     strategicShipmentAndMovement(state, me) {
       const plan = base.chooseShipmentAndMovement(state, me);
       const threats = assessThreats(state, me);
@@ -348,15 +354,89 @@ export function createStrategicAI(options) {
       if (useFactionStrategy && !goal && !['choam', 'richese', 'guild'].includes(me)) goal = factionStrategy.plan(state, me);
       // Weak factions never trickle a handful into a defended territory.
       if (!goal) return useFactionStrategy ? factionStrategy.muster(state, me, plan) : plan;
-      if (goal.action.save) return { ...plan, shipment: null, reason: goal.reason };
+      return fromGoal(plan, goal);
+    },
 
-      const { action, reason } = goal;
-      if (action.shipment && action.movement) return { ...plan, shipment: action.shipment, movement: action.movement, hajrMove: null, reason };
-      if (action.territoryId) {
-        return { ...plan, shipment: action, reason };
+    // Every plan the ladders would consider, the ladder's own choice first (for the lookahead).
+    strategicCandidates(state, me) {
+      const plan = base.chooseShipmentAndMovement(state, me);
+      const list = [{ decision: this.strategicShipmentAndMovement(state, me), source: 'ladder' }];
+      const add = (goal, source) => { if (goal) list.push({ decision: fromGoal(plan, goal), source }); };
+      for (const threat of assessThreats(state, me)) add(denyAction(state, me, threat), 'deny');
+      add(closeOutAction(state, me), 'closeOut');
+      if (me === 'choam') add(choamPlan(state, me), 'faction');
+      if (me === 'richese') add(richesePlan(state, me), 'faction');
+      if (['guild', 'richese'].includes(me)) add(musterPlan(state, me), 'muster');
+      if (useFactionStrategy && !['choam', 'richese', 'guild'].includes(me)) add(factionStrategy.plan(state, me), 'faction');
+      // A plain alternative, so the lookahead always has a real choice: land in an
+      // empty stronghold.
+      const myAlly = allyOf(state, me);
+      for (const t of strongholds(state)) {
+        if (t === 'hms' || occupants(state, t).some(f => f !== me && f !== myAlly) || forcesOf(state, me, t) > 0) continue;
+        const action = shipTo(state, me, t, 5);
+        if (action && action.amount >= 3) { add({ action, reason: `land at ${t}` }, 'landing'); break; }
       }
-      // A move replaces the basic move; keep the basic shipment.
-      return { ...plan, movement: action, hajrMove: null, reason };
+      list.push({ decision: plan, source: 'basic' });
+      const hold = { decision: { ...plan, shipment: null, reason: 'hold back this turn' }, source: 'hold' };
+      const key = c => JSON.stringify([c.decision?.shipment ?? null, c.decision?.movement ?? null]);
+      const seen = new Set([key(hold)]), out = [];
+      for (const c of list) {
+        if (seen.has(key(c))) continue;
+        seen.add(key(c)); out.push(c);
+        if (out.length >= (options.lookaheadCandidates ?? 5) - 1) break;
+      }
+      return [...out, hold]; // holding back is always one of the choices
+    },
+
+    // With the lookahead on (options.lookahead), shipment and movement are chosen
+    // by playing each candidate a turn ahead (js/ai/lookahead.js). In the browser
+    // options.lookaheadRunner does the playing in a Web Worker.
+    chooseShipmentAndMovement(state, me) {
+      if (!look) return withNoField(state, me, this.strategicShipmentAndMovement(state, me));
+      const cands = this.strategicCandidates(state, me);
+      const finish = info => {
+        const i = info?.index ?? 0;
+        const d = { ...cands[i].decision };
+        d.aiLine = explain(state, me, d, cands[i].source, i > 0);
+        if (info) d._lookahead = { picked: cands[i].source, of: cands.length, ms: Math.round(info.ms), cut: info.cut };
+        return withNoField(state, me, d);
+      };
+      if (cands.length < 2) return finish(null);
+      // Worker trouble: work it out here instead.
+      if (options.lookaheadRunner) return options.lookaheadRunner(state, me, cands.map(c => c.decision)).then(finish, () => finish(look.choose(state, me, cands)));
+      const info = look.choose(state, me, cands);
+      if (options.lookaheadDebug) options.lookaheadDebug(cands, info);
+      return finish(info);
     }
   };
+
+  // One plain line for the game log: what the AI did, and the public reason.
+  function explain(state, me, d, source, changed) {
+    const name = f => NAMES[f] ?? f[0].toUpperCase() + f.slice(1);
+    const place = t => state.board.territories[t]?.name ?? t;
+    const parts = [];
+    if (d.shipment?.territoryId) parts.push(`ships ${d.shipment.amount} into ${place(d.shipment.territoryId)}`);
+    if (d.movement?.to) parts.push(`moves ${d.movement.amount} from ${place(d.movement.from)} to ${place(d.movement.to)}`);
+    const did = `${name(me)} ${parts.length ? parts.join(' and ') : 'holds its forces back'}.`;
+    const top = assessThreats(state, me).find(t => t.kind === 'strongholds' || t.kind === 'techTokens');
+    const denying = source === 'deny' || (source === 'ladder' && /^(stop|block|fight)/.test(d.reason ?? ''));
+    if (top && denying) {
+      const who = top.group.map(name).join(' and ');
+      return `${did} ${who} ${top.group.length > 1 ? 'were' : 'was'} ${top.urgency >= 3 ? 'about to win' : 'one stronghold from victory'}.`;
+    }
+    if (source === 'closeOut' || (source === 'ladder' && /wins the game/.test(d.reason ?? ''))) return `${did} One more stronghold wins the game.`;
+    if (changed && source === 'hold') return `${did} Landing now looked too costly a turn ahead.`;
+    return did;
+  }
+
+  function fromGoal(plan, goal) {
+    if (goal.action.save) return { ...plan, shipment: null, reason: goal.reason };
+    const { action, reason } = goal;
+    if (action.shipment && action.movement) return { ...plan, shipment: action.shipment, movement: action.movement, hajrMove: null, reason };
+    if (action.territoryId) return { ...plan, shipment: action, reason };
+    // A move replaces the basic move; keep the basic shipment.
+    return { ...plan, movement: action, hajrMove: null, reason };
+  }
 }
+
+const NAMES = { gesserit: 'Bene Gesserit', guild: 'The Guild', choam: 'CHOAM', ixians: 'The Ixians', tleilaxu: 'The Tleilaxu' };
