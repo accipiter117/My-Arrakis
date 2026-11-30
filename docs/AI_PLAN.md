@@ -238,6 +238,11 @@ forces, cards or visibility.
 - Step 7 (diplomacy): done for AI and human, js/ai/diplomacy.js.
 - Steps 4, 5, 6 and 8: next (see docs/ROADMAP.md).
 
+Phase 2 (docs/AI_PHASE2_HANDOVER.md: finishing steps 1, 4, 5 and 6):
+- Part 0 (housekeeping): done. docs/FACTION_AUDIT.md brought up to date: advisors,
+  storm blocking, Weather Control, Family Atomics and nine factions' Karama powers
+  are live; the Bene Gesserit Karama power is the only advanced-rules gap left.
+
 ## 7. Build order
 
 1. **Engine support:** public event log; knowledge model (cards, spice
