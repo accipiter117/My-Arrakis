@@ -12,6 +12,7 @@
 // defined follow-up, not a silent omission, see DEAD_AGAIN_TODO.
 
 import { recordTrigger } from './techTokens.js';
+import { logSpice } from './publicLog.js';
 
 const DEAD_AGAIN_TODO = 'leaders.killed does not yet distinguish face-up (revivable) from face-down (must wait for rotation) status';
 
@@ -112,12 +113,14 @@ function reviveForces(state, factionId, amount, starredAmount = 0) {
   faction.forces.reserve = (faction.forces.reserve ?? 0) + amount;
   faction.forcesRevivedThisTurn = (faction.forcesRevivedThisTurn ?? 0) + amount;
   faction.spice -= check.cost;
-  if (check.payee === 'tleilaxu') state.factions.tleilaxu.spice += check.cost;   // revival pays the Tleilaxu
+  logSpice(state, factionId, -check.cost, 'revive');
+  if (check.payee === 'tleilaxu') { state.factions.tleilaxu.spice += check.cost; logSpice(state, 'tleilaxu', check.cost, 'revivalIncome'); } // revival pays the Tleilaxu
   else state.spiceBank.totalInCirculation += check.cost;
   // The Tleilaxu take 1 spice from the Bank for each faction using free revival.
   if (state.factions.tleilaxu && factionId !== 'tleilaxu' && check.freeUsed > 0 && !faction.freeRevivalTithed && !state.meta?.tleilaxuRevivalBlocked) {
     faction.freeRevivalTithed = true;
     state.factions.tleilaxu.spice += 1;
+    logSpice(state, 'tleilaxu', 1, 'tithe');
     state.spiceBank.totalInCirculation -= 1;
   }
 
@@ -193,6 +196,7 @@ function reviveLeader(state, factionId, leaderId, leaderFightingValue) {
   faction.leaders.killed = faction.leaders.killed.filter(id => id !== leaderId);
   faction.leaders.available.push(leaderId);
   faction.spice -= check.cost;
+  logSpice(state, factionId, -check.cost, 'reviveLeader');
   faction.leaderRevivedThisTurn = true;
   state.spiceBank.totalInCirculation += check.cost;
   noteLeaderRevived(faction, leaderId);
@@ -227,6 +231,7 @@ function emperorRevivesForAlly(state, allyId, amount) {
   const check = canEmperorReviveForAlly(state, allyId, amount);
   if (!check.ok) throw new Error(check.reason);
   state.factions.emperor.spice -= check.cost;
+  logSpice(state, 'emperor', -check.cost, 'reviveForAlly');
   state.spiceBank.totalInCirculation += check.cost;
   state.factions[allyId].revivalTanks -= amount;
   state.factions[allyId].forces.reserve += amount;

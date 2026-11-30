@@ -16,6 +16,7 @@ import { privatelyKnownCards } from '../negotiation.js';
 import { battleSpice } from '../allySupport.js';
 import * as battleEngine from '../battleEngine.js';
 import { random } from '../random.js';
+import { spiceEstimate } from './spiceLedger.js';
 
 const { WEAPONS, DEFENSES } = battleEngine;
 
@@ -44,7 +45,7 @@ export function createBattleBrain({ cardLookup, leaderValue, rng = random, sampl
   }
 
   // A plausible plan for the opponent holding `hand`.
-  function samplePlan(state, opp, territoryId, hand, intel, voice) {
+  function samplePlan(state, me, opp, territoryId, hand, intel, voice) {
     let forces = state.factions[opp].forces.onBoard[territoryId] ?? 0;
     // A face-down Richese No-Field token shows as one force but may be 0, 3 or 5:
     // guess one (the AI never peeks at the real value).
@@ -66,7 +67,11 @@ export function createBattleBrain({ cardLookup, leaderValue, rng = random, sampl
     if (cat(weaponCardId) === 'specialWeapon' && battleEngine.isShieldCard(cardLookup[defenseCardId])) defenseCardId = null;
     // Rivals plan to win too: assume they dial and back more than half the time.
     const dial = Math.round(forces * (0.45 + rng() * 0.55));
-    const oppSpice = opp === 'fremen' ? 0 : Math.max(0, (state.factions[opp].spice ?? 0) - 1);
+    // What they can dial comes from the public books (js/ai/spiceLedger.js), never their shield:
+    // a guess within the range the books allow.
+    const books = spiceEstimate(state, me, opp);
+    const guess = books.high > books.low ? books.low + Math.floor(rng() * (books.high - books.low + 1)) : books.estimate;
+    const oppSpice = opp === 'fremen' ? 0 : Math.max(0, guess - 1);
     const spice = Math.min(dial, oppSpice, Math.round(dial * (0.4 + rng() * 0.6)));
     const plan = {
       forcesCommitted: dial, starredForcesCommitted: 0, spiceCommitted: spice,
@@ -209,7 +214,7 @@ export function createBattleBrain({ cardLookup, leaderValue, rng = random, sampl
       const futures = [];
       for (let i = 0; i < samples; i++) {
         const hand = sampleHand(state, opp, pool, me);
-        futures.push([0, 1, 2].map(() => samplePlan(state, opp, territoryId, hand, intel, voiceWeIssued)));
+        futures.push([0, 1, 2].map(() => samplePlan(state, me, opp, territoryId, hand, intel, voiceWeIssued)));
       }
       let softWins = 0; // wins against any of their plans, not just their best one
       const against = (plan, theirPlans) => {
@@ -257,7 +262,7 @@ export function createBattleBrain({ cardLookup, leaderValue, rng = random, sampl
       let freshWins = 0;
       for (let i = 0; i < samples; i++) {
         const hand = sampleHand(state, opp, pool, me);
-        against(best.plan, [0, 1, 2].map(() => samplePlan(state, opp, territoryId, hand, intel, voiceWeIssued))); if (lastWin) freshWins++;
+        against(best.plan, [0, 1, 2].map(() => samplePlan(state, me, opp, territoryId, hand, intel, voiceWeIssued))); if (lastWin) freshWins++;
       }
       plan._ai = { winChance: Math.round((1 - best.risk) * (freshWins / samples) * 100) / 100, traitorRisk: Math.round(best.risk * 100) / 100,
         expectedValue: Math.round(best.expected * 10) / 10, samples: futures.length };

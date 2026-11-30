@@ -17,6 +17,7 @@
 
 import { isAtHandLimit, payForCard, drawTreacheryCard, handLimitFor } from './biddingEngine.js';
 import { spendingPower, paySpice } from './allySupport.js';
+import { logSpice } from './publicLog.js';
 
 export const richeseSeated = state => Boolean(state.factions.richese);
 export const cacheOf = state => state.factions.richese?.cache ?? [];
@@ -83,7 +84,7 @@ export async function runCacheAuction(state, dp, choice, observe) {
     outcome = { cardId, method, winnerId: take ? 'richese' : null, amount: 0, removed: !take, bids: result.bids };
   } else {
     if (result.winnerId === 'richese') payForCard(state, 'richese', result.amount); // to the Emperor or the Bank
-    else { paySpice(state, result.winnerId, result.amount); state.factions.richese.spice += result.amount; }
+    else { paySpice(state, result.winnerId, result.amount, 'bid'); state.factions.richese.spice += result.amount; logSpice(state, 'richese', result.amount, 'bidIncome'); }
     state.factions[result.winnerId].treacheryHand.push(cardId);
     let bonus = false;
     if (result.winnerId === 'harkonnen' && state.factions.harkonnen.treacheryHand.length < handLimitFor('harkonnen')) {
@@ -152,8 +153,9 @@ export async function runBlackMarket(state, dp, offer, observe) {
     await observe({ type: 'blackMarketEnd', sold: false, claimId, method });
     return { sold: false };
   }
-  paySpice(state, result.winnerId, result.amount);
+  paySpice(state, result.winnerId, result.amount, 'bid');
   r.spice += result.amount;
+  logSpice(state, 'richese', result.amount, 'bidIncome');
   r.treacheryHand = r.treacheryHand.filter(c => c !== offer.cardId);
   state.factions[result.winnerId].treacheryHand.push(offer.cardId);
   if (result.winnerId === 'harkonnen' && state.factions.harkonnen.treacheryHand.length < handLimitFor('harkonnen')) {

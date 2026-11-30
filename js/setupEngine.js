@@ -25,6 +25,7 @@ import { shuffle, setSeed, newSeed } from './random.js';
 import { createInitialGameState } from './gameState.js';
 import { buildSpiceDeck } from './spiceEngine.js';
 import { buildTraitorDeck, shuffle as shuffleTraitors, dealTraitorHands } from './traitorDeckEngine.js';
+import { logSpice } from './publicLog.js';
 
 // Starting resources, transcribed directly from each faction's player
 // sheet in the base rulebook (the "AT START" / "FREE REVIVAL" boxes).
@@ -104,6 +105,7 @@ function initializeFactionResources(state, factionId, overrides = {}) {
   const faction = state.factions[factionId];
 
   faction.spice = conditions.spice;
+  logSpice(state, factionId, conditions.spice, 'start');
   faction.forces.reserve = conditions.reserve;
   faction.forces.starredReserve = conditions.starredReserve;
   faction.forces.onBoard = { ...conditions.onBoard };

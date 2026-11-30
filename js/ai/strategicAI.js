@@ -17,7 +17,8 @@ import { createFactionStrategy } from './factionStrategy.js';
 import * as movementEngine from '../movementEngine.js';
 import { createDiplomacy } from './diplomacy.js';
 import { createBattleBrain } from './battleBrain.js';
-import { createBiddingBrain } from './biddingBrain.js';
+import { createBiddingBrain, createBiddingBrainV2 } from './biddingBrain.js';
+import { spiceOf } from './spiceLedger.js';
 
 const BLOCKS_FREMEN_AT_TUEKS = ['harkonnen', 'atreides', 'emperor', 'richese'];
 
@@ -33,7 +34,9 @@ export function createStrategicAI(options) {
   const allies = options.diplomacy !== false;
   // Opt-in: the bidding brain has not yet beaten the Basic bidding in seeded
   // head-to-heads (43 vs 45 wins; Harkonnen much worse), see docs/AI_NOTES.md.
-  const bidder = options.biddingBrain === true ? createBiddingBrain({ cardLookup: options.cardLookup, rng: options.rng }) : null;
+  // options.biddingBrain: true for v1, 'v2' for v2 (AI Phase 2, Part 2); off by default.
+  const bidder = options.biddingBrain === true ? createBiddingBrain({ cardLookup: options.cardLookup, rng: options.rng })
+    : options.biddingBrain === 'v2' ? createBiddingBrainV2({ cardLookup: options.cardLookup, rng: options.rng }) : null;
 
   const strongholds = state => Object.keys(state.board.territories)
     .filter(id => state.board.territories[id].type === 'stronghold');
@@ -60,7 +63,7 @@ export function createStrategicAI(options) {
       const groupHeld = [...new Set(group.flatMap(x => held(state, x)))];
       const needed = ally ? state.rulesConfig.victoryVariants.allianceStrongholdCount : state.rulesConfig.victoryVariants.soloStrongholdCount;
       const missing = needed - groupHeld.length;
-      if (missing <= 1) threats.push({ kind: 'strongholds', group, held: groupHeld, urgency: missing <= 0 ? 3 : 2 });
+      if (missing <= 1) threats.push({ kind: 'strongholds', group, held: groupHeld, urgency: missing <= 0 ? 3 : 2, wealth: wealthOf(state, me, group) });
     }
 
     // Tech Tokens: a rival with two tokens, or the full set, is fought for them.
@@ -75,7 +78,7 @@ export function createStrategicAI(options) {
         const group = ally ? [f, ally] : [f];
         const needed = ally ? state.rulesConfig.victoryVariants.allianceStrongholdCount : state.rulesConfig.victoryVariants.soloStrongholdCount;
         const real = [...new Set(group.flatMap(x => held(state, x)))].filter(t => t !== TECH_STRONGHOLD).length;
-        if (real + 1 >= needed - (n === 3 ? 0 : 1)) threats.push({ kind: 'techTokens', holder: f, group, held: [], urgency: n === 3 && real + 1 >= needed ? 3 : 2 });
+        if (real + 1 >= needed - (n === 3 ? 0 : 1)) threats.push({ kind: 'techTokens', holder: f, group, held: [], urgency: n === 3 && real + 1 >= needed ? 3 : 2, wealth: wealthOf(state, me, group) });
       }
     }
 
@@ -87,7 +90,12 @@ export function createStrategicAI(options) {
         threats.push({ kind: 'fremenSpecial', urgency: state.meta.turn === maxTurns ? 3 : 2 });
       }
     }
-    return threats.sort((a, b) => b.urgency - a.urgency);
+    // Equally close to winning: the richer one can ship in for the last stronghold, so it comes first.
+    return threats.sort((a, b) => b.urgency - a.urgency || (b.wealth ?? 0) - (a.wealth ?? 0));
+  }
+  // A group's spice as the public books see it (js/ai/spiceLedger.js).
+  function wealthOf(state, me, group) {
+    return group.reduce((n, f) => n + spiceOf(state, me, f), 0);
   }
 
   // --- Candidate actions --------------------------------------------------
@@ -277,10 +285,11 @@ export function createStrategicAI(options) {
     // Best placed = most force it can actually bring: forces on the board plus
     // the reserves it can afford to ship (reserves alone made penniless
     // factions like Richese, and CHOAM, the permanent blockers).
+    // A rival's spice comes from the public books, not their shield.
     const power = f => {
       const x = state.factions[f];
       const board = Object.values(x.forces.onBoard).reduce((n, v) => n + v, 0);
-      return board + Math.min(x.forces.reserve ?? 0, Math.floor((x.spice ?? 0) / 2));
+      return board + Math.min(x.forces.reserve ?? 0, Math.floor(spiceOf(state, me, f) / 2));
     };
     const candidates = Object.keys(state.factions)
       .filter(f => !threatGroup.includes(f))

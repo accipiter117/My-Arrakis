@@ -17,6 +17,8 @@
 // state.techTokens = { axlotl: { owner, triggeredBy: [] }, ... } or absent
 // when the variant is off. Plain arrays, not Sets, so saves stay JSON.
 
+import { logSpice } from './publicLog.js';
+
 export const TECH_TOKENS = ['axlotl', 'heighliner', 'spiceProd'];
 export const TOKEN_NAMES = { axlotl: 'Axlotl Tanks', heighliner: 'Heighliners', spiceProd: 'Spice Production' };
 export const TOKEN_PHASE = { axlotl: 'revival', heighliner: 'shipment', spiceProd: 'charity' };
@@ -118,6 +120,7 @@ export function payTechTokens(state, phase) {
     t.triggeredBy = [];
     if (!amount) continue;
     state.factions[t.owner].spice += amount;
+    logSpice(state, t.owner, amount, 'techIncome');
     state.spiceBank.totalInCirculation -= amount;
     paid.push({ token, factionId: t.owner, amount, triggeredBy });
   }

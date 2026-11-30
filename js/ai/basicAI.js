@@ -32,6 +32,7 @@ import * as battleEngine from '../battleEngine.js';
 import * as allianceEngine from '../allianceEngine.js';
 import { createNegotiator } from './negotiator.js';
 import { createDiplomacy } from './diplomacy.js';
+import { spiceOf } from './spiceLedger.js'; // rivals' spice from the public books, never their shield
 
 // Card types that fill each slot come from the battle engine (base game plus
 // the Ixians & Tleilaxu cards), so new cards are handled everywhere at once.
@@ -311,7 +312,7 @@ export function createBasicAI({ leadersData, cardLookup, rng = random }) {
     // Auction the card rivals will pay most for: Silent when two or more rivals are rich.
     chooseCacheAuction(state, factionId, { cache }) {
       const best = cache.slice().sort((a, b) => cacheCardValue(b, cardEffects.UNBUILT_CARDS) - cacheCardValue(a, cardEffects.UNBUILT_CARDS))[0];
-      const rich = Object.entries(state.factions).filter(([f, x]) => f !== factionId && x.spice >= 8).length;
+      const rich = Object.entries(state.factions).filter(([f]) => f !== factionId && spiceOf(state, factionId, f) >= 8).length;
       return { cardId: best, position: rich ? 'first' : 'last', method: rich >= 2 ? 'silent' : 'onceAround' };
     },
     chooseOnceAroundDirection() { return 'cw'; },
@@ -562,7 +563,7 @@ export function createBasicAI({ leadersData, cardLookup, rng = random }) {
     chooseIncreaseRevivalLimit(state, factionId, { factionId: other }) {
       if (allianceEngine.allyOf(state, factionId) === other) return true;
       const held = Object.keys(state.board.territories).filter(t => state.board.territories[t].type === 'stronghold' && (state.factions[other].forces.onBoard[t] ?? 0) > 0).length;
-      return held < 2 && state.factions[other].spice >= 8;
+      return held < 2 && spiceOf(state, factionId, other) >= 8;
     },
 
     // Thumper: call a worm onto the last spice territory if it would swallow a
@@ -587,7 +588,7 @@ export function createBasicAI({ leadersData, cardLookup, rng = random }) {
     // Amal: when a rival is far richer, halve everyone's spice.
     chooseAmal(state, factionId, { phase } = {}) {
       if (phase && phase !== 'bidding') return false; // the AI keeps to the start of Bidding
-      const richest = Math.max(...Object.entries(state.factions).filter(([f]) => f !== factionId).map(([, x]) => x.spice));
+      const richest = Math.max(...Object.entries(state.factions).filter(([f]) => f !== factionId).map(([f]) => spiceOf(state, factionId, f)));
       return richest >= 12 && own(state, factionId).spice * 2 < richest;
     },
 

@@ -9,6 +9,7 @@
 // would become the next threat; break an alliance only when it clearly pays.
 
 import { random } from '../random.js';
+import { spiceOf } from './spiceLedger.js';
 
 // Abilities that work well together (order-independent pairs).
 const COMPLEMENT = {
@@ -35,6 +36,9 @@ export function createDiplomacy({ rng = random } = {}) {
     // Unite against a runaway leader (someone else on 2+ strongholds).
     const runaway = Object.keys(state.factions).some(f => f !== me && f !== partner && held(state, f).length >= 2);
     if (runaway) score += 2.5;
+
+    // A rich partner can pay for my shipments and cards (its spice from the public books, never its shield).
+    if (spiceOf(state, me, partner) >= 15) score += 1;
 
     // A partner far stronger than me becomes the next threat.
     if (theirs.length - mine.length >= 2) score -= 2;

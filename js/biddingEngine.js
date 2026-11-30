@@ -10,6 +10,7 @@
 
 import { spendingPower, paySpice } from './allySupport.js';
 import { random } from './random.js';
+import { logSpice } from './publicLog.js';
 const DEFAULT_HAND_LIMIT = 4;
 
 const HAND_LIMIT_OVERRIDES = {
@@ -231,7 +232,7 @@ function resolveCurrentCard(state) {
 }
 
 function payForCard(state, buyerFactionId, amount) {
-  paySpice(state, buyerFactionId, amount); // own spice first, then any ally pledge
+  paySpice(state, buyerFactionId, amount, 'bid'); // own spice first, then any ally pledge
 
   // Payment routing: Emperor redirect only applies when someone OTHER than
   // Emperor buys a normal-deck card. Richese's own cache cards are excluded
@@ -239,6 +240,7 @@ function payForCard(state, buyerFactionId, amount) {
   const emperorPresent = Boolean(state.factions.emperor);
   if (emperorPresent && buyerFactionId !== 'emperor') {
     state.factions.emperor.spice += amount;
+    logSpice(state, 'emperor', amount, 'bidIncome');
   } else {
     state.spiceBank.totalInCirculation -= amount; // returned to the bank
   }

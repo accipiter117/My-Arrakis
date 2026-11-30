@@ -28,6 +28,7 @@
 
 import { inflationStatus } from './choam.js';
 import { random } from './random.js';
+import { logSpice } from './publicLog.js';
 
 export const WINDOWS = ['bidding', 'nexus', 'shipment', 'battle'];
 export const MAX_PROMISE_TURNS = 3;
@@ -338,7 +339,7 @@ export function acceptOffer(state, offerId, rng = random) {
 
   // Spice: in front of the receiver's shield until the Mentat Pause.
   for (const [giver, receiver, side] of [[o.from, o.to, o.give], [o.to, o.from, o.ask]])
-    if (side.spice) { state.factions[giver].spice -= side.spice; n.held[receiver] = (n.held[receiver] ?? 0) + side.spice; }
+    if (side.spice) { state.factions[giver].spice -= side.spice; logSpice(state, giver, -side.spice, 'deal'); n.held[receiver] = (n.held[receiver] ?? 0) + side.spice; }
 
   for (const [f, list] of Object.entries(revealed)) if (list.length) (n.knowledge[f] ??= []).push(...list);
 
@@ -355,7 +356,7 @@ export function acceptOffer(state, offerId, rng = random) {
 // Start of the Mentat Pause: bribe spice joins the receiver's normal spice.
 export function collectHeldSpice(state) {
   const n = N(state), moved = {};
-  for (const [f, amt] of Object.entries(n.held)) if (amt > 0 && state.factions[f]) { state.factions[f].spice += amt; moved[f] = amt; }
+  for (const [f, amt] of Object.entries(n.held)) if (amt > 0 && state.factions[f]) { state.factions[f].spice += amt; logSpice(state, f, amt, 'deal'); moved[f] = amt; }
   n.held = {};
   return moved;
 }

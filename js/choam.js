@@ -21,6 +21,7 @@
 
 import { noFieldAt, revealNoField } from './noField.js';
 import { random } from './random.js';
+import { logSpice } from './publicLog.js';
 
 export const WORTHLESS_EFFECT_CARDS = ['baliset', 'jubbaCloak', 'kullWahad', 'kulon', 'laLaLa', 'tripToGamont'];
 export const EFFECT_TEXT = {
@@ -54,6 +55,7 @@ export function collectChoamCharity(state) {
   if (status === 'cancel') return 0;
   const amount = 2 * Object.keys(state.factions).length * (status === 'double' ? 2 : 1);
   state.factions.choam.spice += amount;
+  logSpice(state, 'choam', amount, 'charityCollection');
   state.spiceBank.totalInCirculation -= amount;
   return amount;
 }
@@ -111,6 +113,7 @@ export function discardForSpice(state, cardId, cardLookup) {
   if (!discardFromChoam(state, cardId)) return 0;
   const amount = dup ? 3 : 2;
   state.factions.choam.spice += amount;
+  logSpice(state, 'choam', amount, 'discardSale');
   state.spiceBank.totalInCirculation -= amount;
   return amount;
 }
@@ -167,6 +170,7 @@ export function takeForcesShare(state, payerId, amount) {
   const share = Math.floor(amount / 2);
   state.spiceBank.totalInCirculation -= share;
   state.factions.choam.spice += share;
+  logSpice(state, 'choam', share, 'forcesShare');
   return share;
 }
 
@@ -193,6 +197,8 @@ export function payToCancelAudit(state, opponentId, count) {
   if (f.spice < count) return false;
   f.spice -= count;
   state.factions.choam.spice += count;
+  logSpice(state, opponentId, -count, 'audit');
+  logSpice(state, 'choam', count, 'audit');
   return true;
 }
 

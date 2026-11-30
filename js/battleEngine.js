@@ -11,6 +11,7 @@
 // is where that distinction actually affects combat math.
 import { battleSupportFor, battleSpice } from './allySupport.js';
 import { takeForcesShare } from './choam.js';
+import { logSpice } from './publicLog.js';
 
 // Karama against the Ixians' Cyborgs: in this battle they count as normal forces.
 function cyborgAware(state, factionId, opponentFactionId) {
@@ -424,7 +425,9 @@ function applyBattleOutcome(state, territoryId, outcome) {
     if (!amount) continue;
     const fromChoam = Math.min(amount, battleSupportFor(state, fid));
     if (fromChoam) state.factions.choam.spice -= fromChoam;
+    logSpice(state, 'choam', -fromChoam, 'battleForAlly');
     state.factions[fid].spice -= amount - fromChoam;
+    logSpice(state, fid, -(amount - fromChoam), 'battle');
     state.spiceBank.totalInCirculation += amount;
     if (!state.meta?.currentBattle?.choamForcesBlocked) choamShare += takeForcesShare(state, fid, amount - fromChoam);
   }
@@ -440,6 +443,7 @@ function applyBattleOutcome(state, territoryId, outcome) {
   }
   if (outcome.noSpiceForKills) spiceOwedToWinner = 0; // Artillery Strike: no spice for the dead
   winner.spice += spiceOwedToWinner;
+  logSpice(state, winnerFactionId, spiceOwedToWinner, 'leadersKilled');
   state.spiceBank.totalInCirculation -= spiceOwedToWinner;
 
   // Card discard: loser discards everything they played, always.
@@ -508,6 +512,7 @@ function applyCapture(state, loserId, leaderId, action) {
   } else {
     loser.leaders.killed.push(leaderId); // to the tanks; the owner may revive it later
     harkonnen.spice += 2;
+    logSpice(state, 'harkonnen', 2, 'capturedLeader');
     state.spiceBank.totalInCirculation -= 2;
   }
 }
@@ -617,6 +622,7 @@ function resolveTraitorWin(state, territoryId, revealingFactionId, revealedFacti
     spiceOwed = killLeader(state, revealedFactionId, leaderId, revealedPlan.leaderFightingValue);
   }
   revealer.spice += spiceOwed;
+  logSpice(state, revealingFactionId, spiceOwed, 'leadersKilled');
   state.spiceBank.totalInCirculation -= spiceOwed;
 
   discardPlanCards(state, revealedFactionId, revealedPlan);

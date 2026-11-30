@@ -232,7 +232,7 @@ forces, cards or visibility.
 ## Progress
 
 - Step 1 (knowledge): public card knowledge built (state.meta.knownCards);
-  spice ledger and a public event log still to do.
+  spice ledger and public event log done in Phase 2, Part 1.
 - Step 2 (strategy): done, js/ai/strategicAI.js.
 - Step 3 (battle brain): done, js/ai/battleBrain.js, +51% game wins.
 - Step 7 (diplomacy): done for AI and human, js/ai/diplomacy.js.
@@ -242,6 +242,20 @@ Phase 2 (docs/AI_PHASE2_HANDOVER.md: finishing steps 1, 4, 5 and 6):
 - Part 0 (housekeeping): done. docs/FACTION_AUDIT.md brought up to date: advisors,
   storm blocking, Weather Control, Family Atomics and nine factions' Karama powers
   are live; the Bene Gesserit Karama power is the only advanced-rules gap left.
+- Part 1 (public event log and spice ledger): done. The engine writes every public
+  spice payment and income, and the notable public events (bids, Karama plays,
+  battles, deals), to state.meta.publicLog (js/publicLog.js). js/ai/spiceLedger.js
+  keeps each rival's books from that log: { estimate, low, high } per faction. In
+  this game every spice move is made in the open, so the books are exact (50-game
+  check: 100% inside the range, 0 average error, every faction;
+  tests/spiceLedger.sim.js). Six places where the AI read a rival's real spice were
+  found and switched to the ledger: the battle brain's guess at what a rival can
+  dial, the "who can bring most force" check for denial, the deal-maker, Amal
+  timing, the Richese cache auction and the Tleilaxu revival-limit choice. Threat
+  ranking now puts the richer of two equally close rivals first, and alliance
+  scoring favours a rich partner. tests/aiHonesty.sim.js plays full games watching
+  every spice total and fails on any AI peek (an ally's pledge and CHOAM's battle
+  support are offers, so their cap is shared and allowed).
 
 ## 7. Build order
 

@@ -15,6 +15,7 @@
 
 import * as neg from '../negotiation.js';
 import { random } from '../random.js';
+import { spiceOf as ledgerSpice } from './spiceLedger.js';
 
 // Must come out at least this far ahead. Raised from 1: in test games the AIs
 // accepted almost every deal between themselves.
@@ -37,11 +38,12 @@ export function createNegotiator({ leadersData = {}, rng = random, diplomacy = n
   const held = (state, f) => strongholds(state).filter(t => forcesAt(state, f, t) > 0);
   const onBoard = (state, f) => Object.values(state.factions[f]?.forces.onBoard ?? {}).reduce((a, b) => a + b, 0);
   const strength = (state, f) => onBoard(state, f) + (state.factions[f]?.forces.reserve ?? 0) / 2;
-  const spiceOf = (state, f) => state.factions[f]?.spice ?? 0;
+  // My own spice exactly; a rival's from the public books (js/ai/spiceLedger.js), never their shield.
+  const spiceOf = (state, f, viewer = f) => (state.factions[f] ? ledgerSpice(state, viewer, f) : 0);
   const allyOf = (state, f) => (state.alliances ?? []).find(a => a.factions.includes(f))?.factions.find(x => x !== f) ?? null;
 
   // What one spice is worth to me.
-  const spiceWorth = (state, me) => { const s = spiceOf(state, me); return s < 5 ? 1.5 : s > 15 ? 0.7 : 1; };
+  const spiceWorth = (state, me, viewer = me) => { const s = spiceOf(state, me, viewer); return s < 5 ? 1.5 : s > 15 ? 0.7 : 1; };
 
   // Threat `f` poses to me: their size relative to mine, 0.3 to 2.
   const threat = (state, me, f) => Math.max(0.3, Math.min(2, strength(state, f) / Math.max(1, strength(state, me))));
@@ -79,7 +81,7 @@ export function createNegotiator({ leadersData = {}, rng = random, diplomacy = n
   // --- Promises -----------------------------------------------------------------
 
   // guess = true when another faction is pricing my promise: they can't see my traitors.
-  function promiseCostToPromiser(state, me, to, p, guess = false) {
+  function promiseCostToPromiser(state, me, to, p, guess = false, viewer = me) {
     const turns = p.turns ?? 1;
     switch (p.type) {
       case 'noEnter': {
@@ -90,8 +92,8 @@ export function createNegotiator({ leadersData = {}, rng = random, diplomacy = n
       }
       case 'noAttack': return (2 + 2 * held(state, p.factionId).length) * turns;
       case 'noTraitorOn': return (guess ? 2 : iHoldTraitorOn(state, me, p.factionId) ? 4 : 0.5) * turns;
-      case 'bidPass': return spiceOf(state, me) > 4 ? 1.5 : 0.3;
-      case 'noBid': return spiceOf(state, me) > 4 ? 3 : 0.5;
+      case 'bidPass': return spiceOf(state, me, viewer) > 4 ? 1.5 : 0.3;
+      case 'noBid': return spiceOf(state, me, viewer) > 4 ? 3 : 0.5;
       case 'allianceAt': {
         if (!diplomacy) return 6;
         const score = diplomacy.partnerScore(state, me, p.factionId);
@@ -101,14 +103,14 @@ export function createNegotiator({ leadersData = {}, rng = random, diplomacy = n
     return 2;
   }
 
-  function promiseValueToReceiver(state, me, by, p) {
+  function promiseValueToReceiver(state, me, by, p, viewer = me) {
     const turns = p.turns ?? 1, th = threat(state, me, by);
     switch (p.type) {
       case 'noEnter': return forcesAt(state, me, p.territoryId) > 0 ? (state.board.territories[p.territoryId]?.type === 'stronghold' ? 3 : 1) * th * turns : 0.2;
       case 'noAttack': return p.factionId === me ? 2.5 * th * turns : 0.3;
       case 'noTraitorOn': return p.factionId === me ? 1.5 * turns : 0.2;
-      case 'bidPass': return spiceOf(state, me) > 4 ? 1 : 0.2;
-      case 'noBid': return spiceOf(state, me) > 4 ? 1.5 * Math.min(1.5, spiceOf(state, by) / 10) : 0.3;
+      case 'bidPass': return spiceOf(state, me, viewer) > 4 ? 1 : 0.2;
+      case 'noBid': return spiceOf(state, me, viewer) > 4 ? 1.5 * Math.min(1.5, spiceOf(state, by, viewer) / 10) : 0.3;
       case 'allianceAt': {
         if (p.factionId !== me) return 0.2;
         if (!diplomacy) return 1;
@@ -122,12 +124,13 @@ export function createNegotiator({ leadersData = {}, rng = random, diplomacy = n
 
   // Net value of `offer` to `me` (the receiver), in spice-equivalent points.
   function netValue(state, me, offer, ctx, guess = false) {
-    const other = offer.from, w = spiceWorth(state, me);
+    // guess: the pitcher (offer.from) judging the deal for me, from what it can see.
+    const other = offer.from, viewer = guess ? offer.from : me, w = spiceWorth(state, me, viewer);
     let gain = (offer.give.spice ?? 0) * w, cost = (offer.ask.spice ?? 0) * w;
     for (const s of offer.give.secrets ?? []) gain += secretValueToBuyer(state, me, other, s, ctx);
-    for (const p of offer.give.promises ?? []) gain += promiseValueToReceiver(state, me, other, p);
+    for (const p of offer.give.promises ?? []) gain += promiseValueToReceiver(state, me, other, p, viewer);
     for (const s of offer.ask.secrets ?? []) cost += secretCostToSeller(state, me, other, s, ctx);
-    for (const p of offer.ask.promises ?? []) cost += promiseCostToPromiser(state, me, other, p, guess);
+    for (const p of offer.ask.promises ?? []) cost += promiseCostToPromiser(state, me, other, p, guess, viewer);
     // Late in the game, wary of feeding whoever is closest to winning.
     if (held(state, other).length >= 2 && (offer.give.spice ?? 0) === 0) cost += 1;
     return gain - cost;
@@ -141,7 +144,7 @@ export function createNegotiator({ leadersData = {}, rng = random, diplomacy = n
     // Counter once, by asking for the spice that closes the gap, if they have it.
     if (!offer.counterOf && net > -COUNTER_RANGE) {
       const extra = Math.ceil((MARGIN - net) / spiceWorth(state, me));
-      const have = spiceOf(state, offer.from) - (offer.give.spice ?? 0);
+      const have = spiceOf(state, offer.from, me) - (offer.give.spice ?? 0);
       if (extra > 0 && extra <= have) {
         // Mirror the offer from my side: I give what they asked, they give what they offered plus spice.
         return { action: 'counter', reason: `short by ${(MARGIN - net).toFixed(1)}`,
@@ -178,8 +181,8 @@ export function createNegotiator({ leadersData = {}, rng = random, diplomacy = n
     }
     // 3. Short of spice: sell something to a rich faction I'm not fighting.
     if (mySpice < 4) {
-      const buyers = others.filter(f => spiceOf(state, f) >= 6 && !inBattleWith(ctx, me, f));
-      const buyer = buyers.sort((a, b) => spiceOf(state, b) - spiceOf(state, a))[0];
+      const buyers = others.filter(f => spiceOf(state, f, me) >= 6 && !inBattleWith(ctx, me, f));
+      const buyer = buyers.sort((a, b) => spiceOf(state, b, me) - spiceOf(state, a, me))[0];
       if (buyer) {
         const wares = neg.sellableSecrets(state, me, buyer).filter(s => secretCostToSeller(state, me, buyer, s, ctx) < 3);
         const pick = wares.sort((a, b) => secretValueToBuyer(state, buyer, me, b, ctx) - secretValueToBuyer(state, buyer, me, a, ctx))[0];
@@ -188,7 +191,7 @@ export function createNegotiator({ leadersData = {}, rng = random, diplomacy = n
     }
     // 4. Rich at the start of Bidding: pay the next-richest rival to sit this round out.
     if (ctx.kind === 'bidding' && mySpice >= 12) {
-      const rival = others.filter(f => spiceOf(state, f) >= 8).sort((a, b) => spiceOf(state, b) - spiceOf(state, a))[0];
+      const rival = others.filter(f => spiceOf(state, f, me) >= 8).sort((a, b) => spiceOf(state, b, me) - spiceOf(state, a, me))[0];
       if (rival) ideas.push({ to: rival, give: { spice: 3 }, ask: { promises: [{ type: 'noBid' }] } });
     }
     // Price each idea so the receiver should take it (by my best guess) and I
@@ -206,7 +209,7 @@ export function createNegotiator({ leadersData = {}, rng = random, diplomacy = n
     const theirNet = netValue(state, o.to, asOffer(), ctx, true) + (rng() - 0.5) * 1.6;
     const aim = MARGIN + 0.3 - rng() * 0.9;
     if (theirNet < aim) {
-      const need = Math.ceil((aim - theirNet) / spiceWorth(state, o.to));
+      const need = Math.ceil((aim - theirNet) / spiceWorth(state, o.to, me));
       if (o.give.spice) o.give.spice += need;
       else if (o.ask.spice && o.ask.spice - need >= 1) o.ask.spice -= need;
       else return null;

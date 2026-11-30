@@ -9,6 +9,7 @@
 // needs a way for the answering faction to reply truthfully).
 
 import * as movementEngine from './movementEngine.js';
+import { logSpice } from './publicLog.js';
 
 function holds(state, factionId, cardId) {
   return (state.factions[factionId]?.treacheryHand ?? []).includes(cardId);
@@ -78,7 +79,7 @@ export function playGhola(state, factionId, choice) {
     }
   }
   discard(state, factionId, 'ghola');
-  if (state.factions.tleilaxu && factionId !== 'tleilaxu') { state.factions.tleilaxu.spice += 1; state.spiceBank.totalInCirculation -= 1; }
+  if (state.factions.tleilaxu && factionId !== 'tleilaxu') { state.factions.tleilaxu.spice += 1; state.spiceBank.totalInCirculation -= 1; logSpice(state, 'tleilaxu', 1, 'tithe'); }
   return { factionId, card: 'ghola', ...choice };
 }
 
@@ -169,6 +170,7 @@ export function playAmal(state, factionId) {
   for (const [id, f] of Object.entries(state.factions)) {
     const loss = Math.ceil(f.spice / 2);
     f.spice -= loss;
+    logSpice(state, id, -loss, 'amal');
     state.spiceBank.totalInCirculation += loss;
     losses[id] = loss;
   }

@@ -40,6 +40,7 @@ import * as noField from './noField.js';
 import * as rcards from './richeseCards.js';
 import * as advisors from './advisors.js';
 import * as negotiation from './negotiation.js';
+import { logSpice, logEvent } from './publicLog.js';
 
 // --- The decision provider interface --------------------------------
 //
@@ -464,7 +465,7 @@ async function runBiddingPhase(state, decisionProvider) {
     if (pick && state.factions.richese.cache.includes(pick)) {
       cardEffects.playKarama(state, 'richese', 'buyCache');
       const R = state.factions.richese;
-      R.spice -= 3; state.spiceBank.totalInCirculation += 3;
+      R.spice -= 3; state.spiceBank.totalInCirculation += 3; logSpice(state, 'richese', -3, 'karama');
       R.cache = R.cache.filter(c => c !== pick);
       R.treacheryHand.push(pick);
       await observe(decisionProvider, { type: 'karamaPower', factionId: 'richese', kind: 'buyCache' }, state);
@@ -689,7 +690,7 @@ async function runRevivalPhase(state, decisionProvider) {
       if (leaderId && faction.leaders.killed.includes(leaderId)) {
         const price = await decisionProvider.chooseLeaderRevivalPrice(state, 'tleilaxu', { factionId, leaderId });
         if (price != null && faction.spice >= price && await decisionProvider.chooseAcceptLeaderRevivalPrice(state, factionId, { leaderId, price })) {
-          faction.spice -= price; tlR.spice += price;
+          faction.spice -= price; tlR.spice += price; logSpice(state, factionId, -price, 'reviveLeader'); logSpice(state, 'tleilaxu', price, 'revivalIncome');
           faction.leaders.killed = faction.leaders.killed.filter(id => id !== leaderId);
           faction.leaders.available.push(leaderId);
           faction.leaderRevivedThisTurn = true;
@@ -705,7 +706,7 @@ async function runRevivalPhase(state, decisionProvider) {
       const price = await decisionProvider.chooseGholaBuyBack(state, factionId, { leaderId });
       if (!Number.isInteger(price) || price < 0 || price > faction.spice) continue;
       if (!(await decisionProvider.chooseAcceptGholaBuyBack(state, 'tleilaxu', { leaderId, owner: factionId, price }))) continue;
-      faction.spice -= price; state.factions.tleilaxu.spice += price;
+      faction.spice -= price; state.factions.tleilaxu.spice += price; logSpice(state, factionId, -price, 'reviveLeader'); logSpice(state, 'tleilaxu', price, 'revivalIncome');
       state.factions.tleilaxu.leaders.available = state.factions.tleilaxu.leaders.available.filter(id => id !== leaderId);
       delete gholaMap[leaderId];
       faction.leaders.available.push(leaderId);
@@ -721,7 +722,7 @@ async function runRevivalPhase(state, decisionProvider) {
       const pick = pick0 && await karamaStops(state, decisionProvider, 'tleilaxu', 'ghola', { owner: options.find(x => x.leaderId === pick0)?.owner }) ? null : pick0;
       const o = options.find(x => x.leaderId === pick);
       if (o) {
-        faction.spice -= o.cost; state.spiceBank.totalInCirculation += o.cost;
+        faction.spice -= o.cost; state.spiceBank.totalInCirculation += o.cost; logSpice(state, 'tleilaxu', -o.cost, 'reviveLeader');
         state.factions[o.owner].leaders.killed = state.factions[o.owner].leaders.killed.filter(id => id !== o.leaderId);
         faction.leaders.available.push(o.leaderId);
         faction.specialFactionState = { ...(faction.specialFactionState ?? {}), gholas: { ...(faction.specialFactionState?.gholas ?? {}), [o.leaderId]: o.owner } };
@@ -1218,7 +1219,7 @@ async function choamEndOfPhase(state, decisionProvider, cardLookup) {
       cardEffects.playKarama(state, 'choam', 'sellCards');
       const sold = pick.filter(c => ch.treacheryHand.includes(c));
       for (const c of sold) { ch.treacheryHand = ch.treacheryHand.filter(x => x !== c); state.decks.treacheryDiscard.push(c); }
-      ch.spice += 3 * sold.length; state.spiceBank.totalInCirculation -= 3 * sold.length;
+      ch.spice += 3 * sold.length; state.spiceBank.totalInCirculation -= 3 * sold.length; logSpice(state, 'choam', 3 * sold.length, 'karama');
       await observe(decisionProvider, { type: 'karamaPower', factionId: 'choam', kind: 'sellCards', count: sold.length }, state);
     }
   }
@@ -1237,6 +1238,7 @@ async function choamEndOfPhase(state, decisionProvider, cardLookup) {
 }
 
 async function observe(decisionProvider, event, state) {
+  logEvent(state, event);
   if (decisionProvider.observe) await decisionProvider.observe(event, state);
 }
 

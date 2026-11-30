@@ -16,6 +16,7 @@ import { recordTrigger } from './techTokens.js';
 import { balisetBlocks } from './choam.js';
 import { promiseBlocksEntry } from './negotiation.js';
 import { spendingPower, paySpice } from './allySupport.js';
+import { logSpice } from './publicLog.js';
 const ORNITHOPTER_STRONGHOLDS = ['arrakeen', 'carthag'];
 
 // --- Shared helpers --------------------------------------------------------
@@ -169,7 +170,7 @@ function executeShipment(state, factionId, destinationTerritoryId, amount, starr
 
   const forces = state.factions[factionId].forces;
   const starred = Math.min(amount, forces.starredReserve ?? 0, starredRequested ?? amount);
-  paySpice(state, factionId, check.totalCost); // own spice first, then any ally pledge
+  paySpice(state, factionId, check.totalCost, 'ship'); // own spice first, then any ally pledge
   forces.reserve -= amount;
   forces.onBoard[destinationTerritoryId] = (forces.onBoard[destinationTerritoryId] ?? 0) + amount;
   if (starred > 0) {
@@ -182,6 +183,7 @@ function executeShipment(state, factionId, destinationTerritoryId, amount, starr
     // Only applies if Guild is actually the one shipping the player in,
     // i.e. always true for any off-planet shipment while Guild is in the game.
     state.factions.guild.spice += check.totalCost;
+    logSpice(state, 'guild', check.totalCost, 'shipIncome');
   } else {
     state.spiceBank.totalInCirculation -= check.totalCost;
   }
@@ -336,7 +338,7 @@ function canCrossShip(state, factionId, from, to, amount) {
 function executeCrossShip(state, factionId, from, to, amount) {
   const check = canCrossShip(state, factionId, from, to, amount);
   if (!check.ok) throw new Error(check.reason);
-  paySpice(state, 'guild', check.totalCost);
+  paySpice(state, 'guild', check.totalCost, 'ship');
   state.spiceBank.totalInCirculation -= check.totalCost; // the Guild's own fare goes to the bank
   const forces = state.factions.guild.forces;
   forces.onBoard[from] -= amount;
@@ -357,7 +359,7 @@ function canRetreatToReserves(state, factionId, from, amount) {
 function executeRetreatToReserves(state, factionId, from, amount) {
   const check = canRetreatToReserves(state, factionId, from, amount);
   if (!check.ok) throw new Error(check.reason);
-  paySpice(state, 'guild', check.totalCost);
+  paySpice(state, 'guild', check.totalCost, 'ship');
   state.spiceBank.totalInCirculation -= check.totalCost;
   const forces = state.factions.guild.forces;
   forces.onBoard[from] -= amount;

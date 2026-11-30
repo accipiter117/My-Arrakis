@@ -5,6 +5,8 @@
 // spice to its ally for that turn; the ally's spending power is its own
 // spice plus what remains of the pledge. Own spice is spent first.
 
+import { logSpice } from './publicLog.js';
+
 export function allyOf(state, factionId) {
   return (state.alliances ?? []).find(a => a.factions.includes(factionId))?.factions.find(f => f !== factionId) ?? null;
 }
@@ -22,14 +24,16 @@ export function spendingPower(state, factionId) {
 }
 
 // Deducts a payment: own spice first, then the ally's pledge.
-export function paySpice(state, factionId, amount) {
+export function paySpice(state, factionId, amount, kind = 'pay') {
   const faction = state.factions[factionId];
   const own = Math.min(faction.spice, amount);
   const fromAlly = amount - own;
   if (fromAlly > pledgeFor(state, factionId)) throw new Error('Not enough spice, even with the ally pledge.');
   faction.spice -= own;
+  logSpice(state, factionId, -own, kind);
   if (fromAlly) {
     state.factions[allyOf(state, factionId)].spice -= fromAlly;
+    logSpice(state, allyOf(state, factionId), -fromAlly, `${kind}ForAlly`);
     state.meta.allyPledges[factionId] -= fromAlly;
   }
   return { own, fromAlly };

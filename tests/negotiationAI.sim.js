@@ -6,6 +6,7 @@ import * as phaseEngine from '../js/phaseEngine.js';
 import * as neg from '../js/negotiation.js';
 import { createNegotiator } from '../js/ai/negotiator.js';
 import { createStrategicAI } from '../js/ai/strategicAI.js';
+import { logSpice } from '../js/publicLog.js';
 const L = p => JSON.parse(fs.readFileSync('./data/' + p, 'utf8'));
 const [territories, spiceDeck, treacheryDeck, leaders, rulesConfig] = ['territories.json', 'spiceDeck.json', 'treacheryDeck.json', 'leaders.json', 'rulesConfig.json'].map(L);
 const cardLookup = Object.fromEntries(treacheryDeck.cards.map(c => [c.id, c]));
@@ -69,7 +70,8 @@ let pitches = 0, valid = 0, maxOne = true;
 for (let i = 0; i < 200; i++) {
   neg.openWindow(s, { kind: 'bidding' });
   s.bidding = { cardsUpForBid: ['a', 'b', 'c'] };
-  s.factions.emperor.spice = 20; s.factions.harkonnen.spice = 10; s.factions.fremen.spice = 1;
+  // Set in the open (the public log), as the AI only sees rivals' spice through the public books.
+  for (const [f, v] of [['emperor', 20], ['harkonnen', 10], ['fremen', 1]]) { logSpice(s, f, v - s.factions[f].spice, 'test'); s.factions[f].spice = v; }
   s.factions.fremen.traitorHand = ['feydRautha']; s.factions.fremen.treacheryHand = s.factions.fremen.treacheryHand.length ? s.factions.fremen.treacheryHand : ['lasgun'];
   for (const f of SIX) {
     const list = ai.chooseNegotiationOffers(s, f, { kind: 'bidding' });

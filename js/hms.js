@@ -7,6 +7,8 @@
 // to 3 territories between non-stronghold territories, collecting up to 2
 // spice per Ixian force inside from each spice territory it enters.
 
+import { logSpice } from './publicLog.js';
+
 export function hmsHost(state) { return state.board.hms?.placed ? state.board.hms.territoryId : null; }
 
 // Re-link the HMS to its host in the adjacency data.
@@ -70,6 +72,7 @@ export function moveHms(state, path) {
     state.board.spiceBlowMarkers = state.board.spiceBlowMarkers.filter(m => m.amount > 0);
   }
   ix.spice += collected;
+  logSpice(state, 'ixians', collected, 'collect');
   placeHms(state, path[path.length - 1]);
   return { from: path[0], to: path[path.length - 1], collected };
 }

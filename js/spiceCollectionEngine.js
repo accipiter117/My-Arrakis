@@ -11,6 +11,7 @@
 //      respectively, entirely independent of any spice blow existing.
 //      Always active, part of the advanced rules that are always on.
 import { fighters } from './advisors.js';
+import { logSpice } from './publicLog.js';
 
 const RATE_BOOST_STRONGHOLDS = ['carthag', 'arrakeen'];
 const INCREASED_FLOW_INCOME = { carthag: 2, arrakeen: 2, tueksSietch: 1 };
@@ -51,6 +52,7 @@ function collectFromSpiceBlow(state, marker, turnOrder) {
     const collected = Math.min(entitled, remaining);
 
     state.factions[factionId].spice += collected;
+    logSpice(state, factionId, collected, 'collect');
     remaining -= collected;
     collections.push({ factionId, collected });
   }
@@ -85,6 +87,7 @@ function collectIncreasedSpiceFlow(state) {
   for (const [strongholdId, amount] of Object.entries(INCREASED_FLOW_INCOME)) {
     for (const factionId of occupantsOf(state, strongholdId)) {
       state.factions[factionId].spice += amount;
+      logSpice(state, factionId, amount, 'strongholdIncome');
       results.push({ factionId, strongholdId, collected: amount });
     }
   }

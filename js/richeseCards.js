@@ -20,6 +20,7 @@
 import { handLimitFor } from './biddingEngine.js';
 import { random } from './random.js';
 import { killLeader } from './battleEngine.js';
+import { logSpice } from './publicLog.js';
 
 const hand = (state, f) => state.factions[f].treacheryHand;
 export const holds = (state, f, id) => hand(state, f).includes(id);
@@ -54,6 +55,7 @@ export function playNullentropy(state, f, cardId, rng = random) {
   const i = pile.indexOf(cardId);
   if (i < 0 || cardId === 'nullentropyBox') return null;
   state.factions[f].spice -= 2;
+  logSpice(state, f, -2, 'card');
   state.spiceBank.totalInCirculation += 2;
   pile.splice(i, 1);
   state.factions[f].treacheryHand = hand(state, f).filter(c => c !== 'nullentropyBox');
