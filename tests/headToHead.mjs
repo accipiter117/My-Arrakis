@@ -48,7 +48,7 @@ for (let g = 0; g < N; g++) {
     const r = res[f] ??= { games: 0, base: 0, strat: 0 };
     r.games++; r.base += base.includes(f) ? 1 / base.length : 0; r.strat += w.includes(f) ? 1 / w.length : 0;
   }
-  fs.writeFileSync(`/tmp/h2h-${MODE}.json`, JSON.stringify({ done: g + 1, res }));
+  fs.writeFileSync(`/tmp/h2h-${MODE}-${SEED0}.json`, JSON.stringify({ done: g + 1, res }));
 }
 for (const [f, r] of Object.entries(res).sort((a, b) => (b[1].strat - b[1].base) / b[1].games - (a[1].strat - a[1].base) / a[1].games))
   console.log(f.padEnd(10), 'games', r.games, 'baseline', Math.round(r.base / r.games * 100) + '%', 'with strategy', Math.round(r.strat / r.games * 100) + '%');
