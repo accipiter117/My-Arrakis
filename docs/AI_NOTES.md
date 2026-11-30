@@ -7,6 +7,32 @@ full Strategic AI. One seat at each level against a table of Normal AIs,
 25 seeds per seat: Easy 18, Normal 43, Hard 59 wins. Hard >= Normal >= Easy
 from every seat (brief section 6 requirement).
 
+## One-turn lookahead (AI Phase 2, Part 3): ADOPTED in Hard
+
+js/ai/lookahead.js plays each candidate shipment and movement to the end of the
+turn on an honest copy of the game and keeps the best (details in the file).
+Head to head, Hard with the lookahead against Hard without, 172 random
+six-faction tables (1,032 seats):
+
+| Faction | Seats | Without | With lookahead |
+|---|---|---|---|
+| CHOAM | 103 | 16 | 28 |
+| Fremen | 106 | 22.5 | 31.5 |
+| Tleilaxu | 110 | 12 | 17 |
+| Richese | 104 | 3.5 | 7.5 |
+| Emperor | 109 | 19 | 22.5 |
+| Harkonnen | 116 | 25 | 27 |
+| Guild | 95 | 24 | 25.5 |
+| Ixians | 82 | 17 | 18.5 |
+| Atreides | 115 | 21.5 | 22.5 |
+| Bene Gesserit | 92 | 4.5 | 2.5 |
+| **Total** | 1,032 | **165** | **202.5** |
+
++23% wins overall, better from nine seats of ten. Bene Gesserit is 2 wins
+worse on very small numbers (they rarely win either way); worth watching, not a
+clear loss. Puzzles 5 of 5 (tests/aiPuzzles.sim.js); median 16 ms a decision,
+run in a Web Worker in the browser.
+
 ## Bidding brain v2 (AI Phase 2, Part 2): NOT adopted
 
 createBiddingBrainV2 in js/ai/biddingBrain.js (opt-in: biddingBrain: 'v2').

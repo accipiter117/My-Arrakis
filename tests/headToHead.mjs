@@ -32,7 +32,8 @@ async function play(ids, gameSeed, testFaction) {
   const st = initializeGame({ activeFactionIds: ids, playerCircleOrder: ids, rulesConfig, seed: gameSeed, spiceDeckData: spiceDeck, territoriesData: territories, treacheryDeckData: treacheryDeck, leadersData: leaders });
   const extra = { bidding2: { biddingBrain: 'v2' }, lookahead: { lookahead: true } }[MODE] ?? {};
   const on = createAI('hard', { leadersData: leaders, cardLookup: cards, ...extra });
-  const off = createAI('hard', { leadersData: leaders, cardLookup: cards, ...(MODE === 'strategy' ? { factionStrategy: false } : {}) });
+  // The control arm is Hard as it stood before the change being tested.
+  const off = createAI('hard', { leadersData: leaders, cardLookup: cards, ...(MODE === 'strategy' ? { factionStrategy: false } : {}), ...(MODE === 'lookahead' ? { lookahead: false } : {}) });
   const dp = testFaction ? router(on, off, testFaction) : off;
   await turnEngine.runSetupDecisions(st, dp); phaseEngine.nextPhase(st);
   let guard = 0;

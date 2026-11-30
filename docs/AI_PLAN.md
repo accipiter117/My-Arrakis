@@ -259,6 +259,9 @@ Phase 2 (docs/AI_PHASE2_HANDOVER.md: finishing steps 1, 4, 5 and 6):
 - Part 2 (bidding brain v2): built, NOT adopted. 870 seats head to head: 133.5
   wins with v2 against 136 without; clear losses from the Fremen and Guild seats.
   Kept opt-in (biddingBrain: 'v2'); write-up in docs/AI_NOTES.md.
+- Part 3 (one-turn lookahead): done and ADOPTED in Hard. 1,032 seats head to
+  head: 202.5 wins with it against 165 without (+23%), better from nine seats of
+  ten. Puzzles 5 of 5; median 16 ms a decision; runs in a Web Worker.
 
 ## 7. Build order
 
